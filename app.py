@@ -357,6 +357,43 @@ def _calc_budget_pref(bt: int, ppl: int, dys: int) -> str:
         return 'high'
 
 
+
+def is_foreign_city(city: str) -> bool:
+    """检查城市是否为海外城市"""
+    if not city:
+        return False
+    
+    # 中国主要城市列表
+    china_cities = {
+        '北京','上海','广州','深圳','成都','西安','杭州','南京','武汉','重庆',
+        '厦门','苏州','丽江','大理','桂林','三亚','青岛','哈尔滨','拉萨','敦煌',
+        '张家界','黄山','天津','昆明','贵阳','洛阳','扬州','无锡','大连','沈阳','珠海',
+        '乌鲁木齐','喀什','吐鲁番','伊宁','阿勒泰','喀纳斯','库车','和田','克拉玛依',
+        '日喀则','林芝','西宁','张掖','嘉峪关','九寨沟','稻城',
+        '济南','淄博','烟台','威海','临沂','菏泽','泰安','曲阜','潍坊','临淄',
+        '眉山','江油','绵阳','泸州','宜宾','自贡','攀枝花','德阳',
+        '南昌','赣州','景德镇','婺源','庐山','九江',
+        '长春','吉林','延吉','牡丹江','佳木斯',
+        '呼伦贝尔','通辽','赤峰','鄂尔多斯',
+        '汤阴','商丘','开封','郑州','安阳','新乡',
+        '滁州','合肥','黄山','宣城','芜湖','池州',
+        '温州','宁波','绍兴','舟山','台州','嘉兴','金华',
+        '福州','泉州','莆田','漳州',
+        '柳州','梧州','北海','防城港',
+        '遵义','铜仁','凯里','荔波',
+        '丽水','文山','保山','普洱','玉溪','临沧',
+        '嘉峪关','武威','天水','平凉','庆阳',
+        '乐山','雅安','康定','甘孜','阿坝',
+        '奉化','韶山','淮安','广安','中山','仪陇','安庆','乐亭','乐安','湘潭',
+        '灵寿','梅州','会同','永顺','衡阳','新县','祁阳','苏州','交城','扬州',
+        '天津','富平','辽阳','张家界','太原','吉林','烟台','北京','郑州','长沙',
+        '杭州','安庆','浙江','黄冈','金华','绍兴'
+    }
+    
+    # 检查城市是否在中国城市列表中
+    return city not in china_cities
+
+
 class LLM_Service:
     def __init__(self):
         self.client = None
@@ -888,17 +925,29 @@ class LLM_Service:
             m = re.search(r'去([\u4e00-\u9fa5]{2,4})(?:玩|游|旅游|旅行)', text)
             if m:
                 result['city'] = m.group(1).replace('市', '')
-        dm = re.search(r'(\d+)\s*[天日]', text)
-        if dm:
-            result['days'] = max(1, min(int(dm.group(1)), 10))
-        else:
-            # 支持中文数字天数，如"七天""三天""两天"
-            cn_dm = re.search(r'([零一两二三四五六七八九十])\s*[天日]', text)
-            if cn_dm:
-                cn_val = cn_to_int(cn_dm.group(1))
-                if cn_val is not None:
-                    result['days'] = max(1, min(cn_val, 10))
-                    print(f"🔢 中文天数识别: [{cn_dm.group(1)}天] → {result['days']}天")
+        # 🚀 修复：支持"周"的表述（一周=7天，两周=14天，但限制最多10天）
+        week_match = re.search(r'([零一两二三四五六七八九十])\s*周', text)
+        if week_match:
+            week_val = cn_to_int(week_match.group(1))
+            if week_val is not None:
+                days_from_week = week_val * 7
+                result['days'] = max(1, min(days_from_week, 10))
+                print(f"🔢 周数识别: [{week_match.group(1)}周] → {days_from_week}天 (限制为{result['days']}天)")
+        
+        # 数字天数识别（修复：正确的条件判断）
+        if result['days'] == 3:  # 如果还是默认的3天，尝试识别
+            dm = re.search(r'(\d+)\s*[天日]', text)
+            if dm:
+                result['days'] = max(1, min(int(dm.group(1)), 10))
+                print(f"🔢 数字天数识别: [{dm.group(1)}天] → {result['days']}天")
+            else:
+                # 支持中文数字天数，如"七天""三天""两天"
+                cn_dm = re.search(r'([零一两二三四五六七八九十])\s*[天日]', text)
+                if cn_dm:
+                    cn_val = cn_to_int(cn_dm.group(1))
+                    if cn_val is not None:
+                        result['days'] = max(1, min(cn_val, 10))
+                        print(f"🔢 中文天数识别: [{cn_dm.group(1)}天] → {result['days']}天")
         if re.search(r'带.{0,3}父母|一家三口|全家|三口之家', text):
             result['people'] = 3
         elif re.search(r'带.{0,3}朋友|两个人|二人|情侣|两人', text):
@@ -979,14 +1028,20 @@ class LLM_Service:
             return ""
         
         prompt = (
-            "请回答以下问题，只输出答案城市名，不要任何解释:\n"
+            "你是一个中国地理和历史知识专家。请根据以下问题，输出对应的城市名。\n"
             f"问题：{query}\n"
             "\n"
-            "规则：\n"
-            "1. 如果是关于某人的故乡/出生地/籍贯的问题，请直接输出城市名（不要加市字）\n"
-            "2. 如果是关于某个地方的问题，请输出该地所在的城市\n"
-            "3. 如果无法确定，输出未知\n"
-            "4. 只输出城市名，不要任何其他文字"
+            "回答规则：\n"
+            "1. 如果问题涉及某人的故乡、出生地、籍贯、故里，请输出该人的出生地或籍贯所在的城市名\n"
+            "2. 如果问题涉及某个地点或景点，请输出该地点所在的城市名\n"
+            "3. 如果问题涉及某个历史事件或文化，请输出相关的主要城市名\n"
+            "4. 输出格式：只输出城市名，不要加市字，不要任何其他文字或解释\n"
+            "5. 如果无法确定，输出未知\n"
+            "\n"
+            "示例：\n"
+            "- 问题：毛泽东的故乡在哪里 → 回答：韶山\n"
+            "- 问题：蒋介石故里 → 回答：奉化\n"
+            "- 问题：去杨利伟的故乡玩 → 回答：辽阳"
         )
         try:
             response = self.client.chat.completions.create(
@@ -1008,6 +1063,10 @@ class LLM_Service:
         except Exception as e:
             print(f"⚠️ LLM知识库查询失败({query}): {e}")
         return ""
+
+
+
+llm_service = LLM_Service()
 
 class SmartBudgetAI:
     def __init__(self, city, days, people, budget_pref='normal', budget_total=0):
@@ -2506,15 +2565,22 @@ def plan_multiday_route(city, tags, days, start_loc=None, must_visit="",
     print(f"📊 候选TOP5: {[c['name'] for c in candidates[:5]]}")
 
     for day in range(1, days + 1):
-        if not unvisited:
-            break
         day_route    =[]
         current_time = 9.0
         has_lunch    = False
 
         valid_unvisited =[s for s in unvisited if s['name'] not in global_visited_names]
+        
+        # 🚀 修复：如果当前天数没有可用景点，从所有候选中重新选择（避免某些天为空）
         if not valid_unvisited:
-            break
+            # 从原始候选中选择未访问过的景点
+            valid_unvisited = [s for s in candidates if s['name'] not in global_visited_names]
+            if not valid_unvisited:
+                # 如果仍然没有，则跳过这一天
+                print(f"⚠️ Day {day}: 无可用景点，跳过")
+                daily_routes[day] = []
+                continue
+        
         unvisited = valid_unvisited
 
         # 🚀 起点选择逻辑：强化「知名/地标」优先级，避免第一天从小众景点开始
@@ -2657,9 +2723,74 @@ def plan_multiday_route(city, tags, days, start_loc=None, must_visit="",
             curr_loc     = (next_spot['lat'], next_spot['lng'])
             current_time = end_time + 0.5
 
+        # 🚀 修复：如果当天没有景点，尝试从候选中补充至少1个
+        if not day_route or not any(s.get('type') == 'spot' for s in day_route):
+            added = False
+            # 优先从未访问的候选中选择
+            for spot in candidates:
+                if spot['name'] not in global_visited_names:
+                    spot_copy = spot.copy()
+                    spot_copy['time_slot'] = f"{float_to_time(9.0)} - {float_to_time(9.0 + spot_copy['hours'])}"
+                    spot_copy['tips'] = generate_tips(spot_copy['name'], 9.0)
+                    spot_copy['reason'] = "📍 推荐景点"
+                    spot_copy['type'] = 'spot'
+                    spot_copy['crowd'] = _get_crowd_level(spot_copy['name'], 9.0)
+                    day_route.append(spot_copy)
+                    global_visited_names.append(spot_copy['name'])
+                    total_ticket_price += spot_copy['price']
+                    print(f"✅ Day {day}: 补充景点 {spot_copy['name']}")
+                    added = True
+                    break
+            
+            # 如果没有未访问的候选，则从所有候选中选择（允许重复）
+            if not added and candidates:
+                spot = candidates[day % len(candidates)]  # 循环选择
+                spot_copy = spot.copy()
+                spot_copy['time_slot'] = f"{float_to_time(9.0)} - {float_to_time(9.0 + spot_copy['hours'])}"
+                spot_copy['tips'] = generate_tips(spot_copy['name'], 9.0)
+                spot_copy['reason'] = "📍 热门景点"
+                spot_copy['type'] = 'spot'
+                spot_copy['crowd'] = _get_crowd_level(spot_copy['name'], 9.0)
+                day_route.append(spot_copy)
+                total_ticket_price += spot_copy['price']
+                print(f"✅ Day {day}: 补充热门景点 {spot_copy['name']}")
+        
         daily_routes[day] = day_route
 
-    # 🚀 关键修复：路线为空时直接返回，不调用LLM（避免空结果仍等待LLM超时死锁）
+    # 🚀 关键修复：确保所有天都有数据
+    # 如果某些天没有数据，从候选中补充
+    for day in range(1, days + 1):
+        if day not in daily_routes or not daily_routes[day]:
+            print(f"⚠️ Day {day} 数据缺失，从候选中补充...")
+            day_route = []
+            for spot in candidates:
+                if spot['name'] not in global_visited_names:
+                    spot_copy = spot.copy()
+                    spot_copy['time_slot'] = f"{float_to_time(9.0)} - {float_to_time(9.0 + spot_copy['hours'])}"
+                    spot_copy['tips'] = generate_tips(spot_copy['name'], 9.0)
+                    spot_copy['reason'] = "📍 推荐景点"
+                    spot_copy['type'] = 'spot'
+                    spot_copy['crowd'] = _get_crowd_level(spot_copy['name'], 9.0)
+                    day_route.append(spot_copy)
+                    global_visited_names.append(spot_copy['name'])
+                    total_ticket_price += spot_copy['price']
+                    print(f"✅ Day {day}: 补充景点 {spot_copy['name']}")
+                    break
+            
+            if not day_route and candidates:
+                spot = candidates[day % len(candidates)]
+                spot_copy = spot.copy()
+                spot_copy['time_slot'] = f"{float_to_time(9.0)} - {float_to_time(9.0 + spot_copy['hours'])}"
+                spot_copy['tips'] = generate_tips(spot_copy['name'], 9.0)
+                spot_copy['reason'] = "📍 热门景点"
+                spot_copy['type'] = 'spot'
+                spot_copy['crowd'] = _get_crowd_level(spot_copy['name'], 9.0)
+                day_route.append(spot_copy)
+                total_ticket_price += spot_copy['price']
+                print(f"✅ Day {day}: 补充热门景点 {spot_copy['name']}")
+            
+            daily_routes[day] = day_route
+    
     has_spots = any(
         any(s.get('type') == 'spot' for s in spots)
         for spots in daily_routes.values()

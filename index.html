@@ -181,16 +181,16 @@
         .spot-card {
             background: #fff;
             border: 1px solid #e2e8f0; border-radius: var(--radius);
-            margin: 0 0 8px; /* 增加底部间距 */
+            margin: 0 0 10px;
             cursor: pointer; overflow: hidden;
             display: flex; 
-            min-height: 118px; height: auto; /* 弹性高度，不再写死 */
-            transition: all 0.18s;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            min-height: 118px; height: auto;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
         }
         .spot-card:hover { border-color: var(--primary);
             transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(37,99,235,0.12); }
+            box-shadow: 0 8px 20px rgba(37,99,235,0.15); }
         .spot-img { 
             width: 105px; min-width: 105px; 
             align-self: stretch; /* 让图片高度自动拉伸填满左侧 */
@@ -248,18 +248,19 @@
 
         /* ── Tab 导航 ─────────────────────────── */
         .day-tabs { display: flex;
-            gap: 6px; padding: 8px 0; overflow-x: auto; margin-bottom: 8px; }
+            gap: 8px; padding: 10px 0; overflow-x: auto; margin-bottom: 12px; }
         .day-tab  {
             min-width: 68px;
-            padding: 6px 10px; border-radius: 10px;
-            background: #f1f5f9; color: #64748b; font-size: 0.8rem; font-weight: 600;
+            padding: 8px 12px; border-radius: 10px;
+            background: #f1f5f9; color: #64748b; font-size: 0.82rem; font-weight: 600;
             cursor: pointer; border: 1.5px solid transparent;
             text-align: center;
             transition: all 0.18s; white-space: nowrap;
+            line-height: 1.4;
         }
         .day-tab:hover  { background: #eff6ff; color: var(--primary); }
         .day-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-        .day-tab-date   { font-size: 0.66rem; opacity: 0.8; }
+        .day-tab-date   { font-size: 0; opacity: 0; display: none !important; visibility: hidden; }
 
         /* ── 天气悬浮窗 ───────────────────────── */
         #weather-widget {
@@ -542,7 +543,7 @@
     </div>
 
 </div><div style="flex:1;position:relative;" id="map-container">
-    <div id="map" style="width:100%;height:100vh;"></div>
+    <div id="map" style="width:100%;height:100%;"></div>
     <div id="weather-widget"><i class="bi bi-cloud-sun me-1"></i><span id="weather-text">加载中...</span></div>
 
     <div style="position:absolute;bottom:30px;right:14px;z-index:100;display:flex;flex-direction:column;gap:8px;">
